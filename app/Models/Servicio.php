@@ -36,6 +36,6 @@ class Servicio extends Model
     #[Scope]
     protected function activos(Builder $query): void
     {
-        $query->where('activo', true);
+        $query->where($query->qualifyColumn('activo'), true);
     }
 }

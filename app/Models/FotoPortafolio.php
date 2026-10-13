@@ -15,4 +15,13 @@ class FotoPortafolio extends Model
     {
         return $this->belongsTo(Profesional::class);
     }
+
+    /**
+     * URL pública de la foto. Usa el host de la petición (no APP_URL) para que
+     * funcione igual desde el emulador, un teléfono en la red local o el VPS.
+     */
+    public function url(): string
+    {
+        return asset('storage/'.$this->ruta);
+    }
 }

@@ -28,6 +28,6 @@ class Zona extends Model
     #[Scope]
     protected function activas(Builder $query): void
     {
-        $query->where('activa', true);
+        $query->where($query->qualifyColumn('activa'), true);
     }
 }
