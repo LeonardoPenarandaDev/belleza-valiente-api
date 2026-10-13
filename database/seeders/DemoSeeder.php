@@ -45,7 +45,7 @@ class DemoSeeder extends Seeder
             ['email' => $email],
             [
                 'name' => $nombre,
-                'telefono' => '3000000000',
+                'telefono' => '573000000000',
                 'password' => 'password',
                 'terminos_aceptados_at' => now(),
             ],

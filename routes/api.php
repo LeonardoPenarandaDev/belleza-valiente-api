@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\CatalogoController;
 use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\MiPerfilProfesionalController;
 use App\Http\Controllers\Api\V1\ProfesionalController;
+use App\Http\Controllers\Api\V1\ReservaController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
@@ -28,5 +29,14 @@ Route::prefix('v1')->group(function () {
             ->middleware('throttle:30,1');
         Route::delete('/mi-perfil-profesional/fotos/{foto}', [MiPerfilProfesionalController::class, 'borrarFoto'])
             ->whereNumber('foto');
+
+        Route::get('/reservas', [ReservaController::class, 'index']);
+        Route::post('/reservas', [ReservaController::class, 'store'])->middleware('throttle:10,1');
+        Route::prefix('/reservas/{reserva}')->whereNumber('reserva')->group(function () {
+            Route::get('/', [ReservaController::class, 'show']);
+            Route::post('/aceptar', [ReservaController::class, 'aceptar']);
+            Route::post('/rechazar', [ReservaController::class, 'rechazar']);
+            Route::post('/cancelar', [ReservaController::class, 'cancelar']);
+        });
     });
 });
