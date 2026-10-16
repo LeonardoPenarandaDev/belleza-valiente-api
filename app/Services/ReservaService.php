@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\Enums\EstadoReserva;
+use App\Enums\MetodoPago;
 use App\Exceptions\ReservaException;
+use App\Models\Calificacion;
 use App\Models\Profesional;
 use App\Models\Reserva;
 use App\Models\User;
@@ -20,6 +22,8 @@ use Illuminate\Support\Facades\DB;
  * | rechazar  | profesional | solicitada                             |
  * | cancelar  | clienta     | solicitada o aceptada                  |
  * | cancelar  | profesional | aceptada, con motivo obligatorio       |
+ * | completar | profesional | aceptada, ya empezada, con método y valor de pago |
+ * | calificar | clienta     | completada, una sola vez               |
  */
 class ReservaService
 {
@@ -113,6 +117,73 @@ class ReservaService
     }
 
     /**
+     * La profesional registra cómo le pagaron. La comisión la calcula el servidor
+     * (config belleza.comision_porcentaje); en el MVP solo sirve para los reportes.
+     */
+    public function completar(Reserva $reserva, User $user, MetodoPago $metodo, int $valor): Reserva
+    {
+        $this->exigirProfesional($reserva, $user);
+
+        return DB::transaction(function () use ($reserva, $metodo, $valor) {
+            $reserva = Reserva::whereKey($reserva->id)->lockForUpdate()->firstOrFail();
+            $this->exigirEstado($reserva, [EstadoReserva::Aceptada], 'Solo se pueden completar citas aceptadas.');
+
+            if ($reserva->fecha_hora->isFuture()) {
+                throw new ReservaException('Esta cita aún no ha empezado. Márcala como completada después de prestar el servicio.');
+            }
+
+            $reserva->forceFill([
+                'estado' => EstadoReserva::Completada,
+                'completada_at' => now(),
+                'metodo_pago' => $metodo,
+                'valor_pagado' => $valor,
+                'comision' => self::comision($valor),
+            ])->save();
+
+            return $reserva;
+        });
+    }
+
+    /** Califica una cita completada (una sola vez) y recalcula el promedio de la profesional. */
+    public function calificar(Reserva $reserva, User $user, int $estrellas, ?string $comentario): Reserva
+    {
+        if ($user->id !== $reserva->cliente_id) {
+            throw new AuthorizationException;
+        }
+
+        return DB::transaction(function () use ($reserva, $estrellas, $comentario) {
+            // Bloquear a la profesional evita que dos calificaciones simultáneas
+            // dejen el promedio desactualizado.
+            $profesional = Profesional::whereKey($reserva->profesional_id)->lockForUpdate()->firstOrFail();
+            $reserva = Reserva::whereKey($reserva->id)->lockForUpdate()->firstOrFail();
+
+            $this->exigirEstado($reserva, [EstadoReserva::Completada], 'Solo se pueden calificar citas completadas.');
+
+            if ($reserva->calificacion()->exists()) {
+                throw new ReservaException('Ya calificaste esta cita.');
+            }
+
+            Calificacion::create([
+                'reserva_id' => $reserva->id,
+                'cliente_id' => $reserva->cliente_id,
+                'profesional_id' => $reserva->profesional_id,
+                'estrellas' => $estrellas,
+                'comentario' => $comentario,
+            ]);
+
+            $profesional->recalcularCalificacion();
+
+            return $reserva;
+        });
+    }
+
+    /** Comisión de la plataforma sobre el valor pagado, redondeada al peso. */
+    public static function comision(int $valor): int
+    {
+        return (int) round($valor * config('belleza.comision_porcentaje') / 100);
+    }
+
+    /**
      * Acciones que puede hacer esta usuaria sobre la cita ahora mismo.
      * La app solo muestra estos botones; el servidor vuelve a validar al ejecutarlas.
      *
@@ -123,13 +194,17 @@ class ReservaService
         $estado = $reserva->estado;
 
         if ($user->id === $reserva->cliente_id) {
-            return in_array($estado, [EstadoReserva::Solicitada, EstadoReserva::Aceptada], true) ? ['cancelar'] : [];
+            return match ($estado) {
+                EstadoReserva::Solicitada, EstadoReserva::Aceptada => ['cancelar'],
+                EstadoReserva::Completada => $reserva->calificacion === null ? ['calificar'] : [],
+                default => [],
+            };
         }
 
         if ($user->esProfesional() && $user->profesional?->id === $reserva->profesional_id) {
             return match ($estado) {
                 EstadoReserva::Solicitada => $reserva->fecha_hora->isPast() ? ['rechazar'] : ['aceptar', 'rechazar'],
-                EstadoReserva::Aceptada => ['cancelar'],
+                EstadoReserva::Aceptada => $reserva->fecha_hora->isPast() ? ['completar', 'cancelar'] : ['cancelar'],
                 default => [],
             };
         }

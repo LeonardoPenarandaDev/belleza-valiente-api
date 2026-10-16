@@ -37,6 +37,14 @@ class ReservaResource extends JsonResource
             'notas' => $this->notas,
             'motivo' => $this->motivo_rechazo,
             'cancelada_por' => $this->cancelada_por,
+            // Pago registrado al completar. La comisión es de la plataforma y la ve solo la profesional.
+            'metodo_pago' => $this->metodo_pago,
+            'valor_pagado' => $this->valor_pagado,
+            'comision' => $this->when(! $esClienta, $this->comision),
+            'calificacion' => $this->calificacion ? [
+                'estrellas' => $this->calificacion->estrellas,
+                'comentario' => $this->calificacion->comentario,
+            ] : null,
             'servicio' => [
                 'id' => $this->servicio->id,
                 'nombre' => $this->servicio->nombre,

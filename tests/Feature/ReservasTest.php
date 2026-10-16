@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Enums\EstadoReserva;
+use App\Enums\MetodoPago;
+use App\Models\Calificacion;
 use App\Models\Categoria;
 use App\Models\Profesional;
 use App\Models\Reserva;
@@ -303,5 +305,130 @@ class ReservasTest extends TestCase
             ->assertForbidden();
 
         $this->assertSame(EstadoReserva::Solicitada, $reserva->fresh()->estado);
+    }
+
+    // --- Completar ---
+
+    public function test_la_profesional_completa_con_pago_y_el_servidor_calcula_la_comision(): void
+    {
+        config(['belleza.comision_porcentaje' => 15]);
+        $reserva = $this->reserva(EstadoReserva::Aceptada, now()->subHours(2));
+
+        $this->actingAs($this->laura->user)->getJson("/api/v1/reservas/{$reserva->id}")
+            ->assertJsonPath('data.acciones', ['completar', 'cancelar']);
+
+        $this->actingAs($this->laura->user)
+            ->postJson("/api/v1/reservas/{$reserva->id}/completar", [
+                'metodo_pago' => 'nequi',
+                'valor_pagado' => 32500,
+                'comision' => 0,
+                'estado' => 'cancelada',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.estado', 'completada')
+            ->assertJsonPath('data.metodo_pago', 'nequi')
+            ->assertJsonPath('data.valor_pagado', 32500)
+            ->assertJsonPath('data.comision', 4875)
+            ->assertJsonPath('data.acciones', []);
+
+        $reserva->refresh();
+        $this->assertSame(MetodoPago::Nequi, $reserva->metodo_pago);
+        $this->assertNotNull($reserva->completada_at);
+
+        // La clienta no ve la comisión.
+        $this->actingAs($this->clienta)->getJson("/api/v1/reservas/{$reserva->id}")
+            ->assertJsonPath('data.valor_pagado', 32500)
+            ->assertJsonMissingPath('data.comision');
+    }
+
+    public function test_solo_se_completan_citas_aceptadas_que_ya_empezaron(): void
+    {
+        $pago = ['metodo_pago' => 'efectivo', 'valor_pagado' => 30000];
+
+        $futura = $this->reserva(EstadoReserva::Aceptada);
+        $this->actingAs($this->laura->user)->getJson("/api/v1/reservas/{$futura->id}")
+            ->assertJsonPath('data.acciones', ['cancelar']);
+        $this->actingAs($this->laura->user)->postJson("/api/v1/reservas/{$futura->id}/completar", $pago)
+            ->assertConflict()
+            ->assertJsonPath('message', fn (string $m) => str_contains($m, 'aún no ha empezado'));
+
+        $solicitada = $this->reserva(fecha: now()->subHour());
+        $this->actingAs($this->laura->user)->postJson("/api/v1/reservas/{$solicitada->id}/completar", $pago)
+            ->assertConflict();
+
+        $pasada = $this->reserva(EstadoReserva::Aceptada, now()->subHour());
+        $this->actingAs($this->clienta)->postJson("/api/v1/reservas/{$pasada->id}/completar", $pago)->assertForbidden();
+        $this->actingAs($this->profesional()->user)->postJson("/api/v1/reservas/{$pasada->id}/completar", $pago)->assertForbidden();
+        $this->assertSame(EstadoReserva::Aceptada, $pasada->fresh()->estado);
+    }
+
+    public function test_valida_metodo_y_valor_del_pago(): void
+    {
+        $reserva = $this->reserva(EstadoReserva::Aceptada, now()->subHour());
+
+        $this->actingAs($this->laura->user)
+            ->postJson("/api/v1/reservas/{$reserva->id}/completar", ['metodo_pago' => 'bitcoin', 'valor_pagado' => 0])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.metodo_pago.0', 'Elige cómo te pagaron.')
+            ->assertJsonValidationErrors('valor_pagado');
+
+        $this->assertSame(EstadoReserva::Aceptada, $reserva->fresh()->estado);
+    }
+
+    // --- Calificar ---
+
+    public function test_la_clienta_califica_una_vez_y_se_recalcula_el_promedio(): void
+    {
+        $primera = $this->reserva(EstadoReserva::Completada, now()->subDays(2));
+        $segunda = $this->reserva(EstadoReserva::Completada, now()->subDay());
+
+        $this->actingAs($this->clienta)->getJson("/api/v1/reservas/{$primera->id}")
+            ->assertJsonPath('data.acciones', ['calificar'])
+            ->assertJsonPath('data.calificacion', null);
+
+        $this->actingAs($this->clienta)
+            ->postJson("/api/v1/reservas/{$primera->id}/calificar", ['estrellas' => 5, 'comentario' => 'Excelente, muy puntual'])
+            ->assertOk()
+            ->assertJsonPath('data.calificacion.estrellas', 5)
+            ->assertJsonPath('data.calificacion.comentario', 'Excelente, muy puntual')
+            ->assertJsonPath('data.acciones', []);
+
+        $this->actingAs($this->clienta)
+            ->postJson("/api/v1/reservas/{$segunda->id}/calificar", ['estrellas' => 4])
+            ->assertOk();
+
+        $this->laura->refresh();
+        $this->assertSame('4.50', $this->laura->calificacion_promedio);
+        $this->assertSame(2, $this->laura->total_calificaciones);
+
+        $this->actingAs($this->clienta)
+            ->postJson("/api/v1/reservas/{$primera->id}/calificar", ['estrellas' => 1])
+            ->assertConflict()
+            ->assertJsonPath('message', 'Ya calificaste esta cita.');
+        $this->assertSame(2, Calificacion::count());
+
+        // La opinión aparece en el perfil público.
+        $this->actingAs($this->clienta)->getJson("/api/v1/profesionales/{$this->laura->id}")
+            ->assertJsonFragment(['comentario' => 'Excelente, muy puntual']);
+    }
+
+    public function test_solo_la_clienta_califica_citas_completadas(): void
+    {
+        $aceptada = $this->reserva(EstadoReserva::Aceptada, now()->subHour());
+        $this->actingAs($this->clienta)->postJson("/api/v1/reservas/{$aceptada->id}/calificar", ['estrellas' => 5])
+            ->assertConflict()
+            ->assertJsonPath('message', 'Solo se pueden calificar citas completadas.');
+
+        $completada = $this->reserva(EstadoReserva::Completada, now()->subHour());
+        $this->actingAs($this->laura->user)->postJson("/api/v1/reservas/{$completada->id}/calificar", ['estrellas' => 5])
+            ->assertForbidden();
+        $this->actingAs(User::factory()->create())->postJson("/api/v1/reservas/{$completada->id}/calificar", ['estrellas' => 5])
+            ->assertForbidden();
+
+        $this->actingAs($this->clienta)->postJson("/api/v1/reservas/{$completada->id}/calificar", ['estrellas' => 6])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.estrellas.0', 'Elige de 1 a 5 estrellas.');
+
+        $this->assertSame(0, Calificacion::count());
     }
 }

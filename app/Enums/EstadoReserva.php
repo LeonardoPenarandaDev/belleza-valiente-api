@@ -2,13 +2,37 @@
 
 namespace App\Enums;
 
-enum EstadoReserva: string
+use Filament\Support\Contracts\HasColor;
+use Filament\Support\Contracts\HasLabel;
+
+enum EstadoReserva: string implements HasColor, HasLabel
 {
     case Solicitada = 'solicitada';
     case Aceptada = 'aceptada';
     case Rechazada = 'rechazada';
     case Completada = 'completada';
     case Cancelada = 'cancelada';
+
+    public function getLabel(): string
+    {
+        return match ($this) {
+            self::Solicitada => 'Solicitada',
+            self::Aceptada => 'Aceptada',
+            self::Rechazada => 'Rechazada',
+            self::Completada => 'Completada',
+            self::Cancelada => 'Cancelada',
+        };
+    }
+
+    public function getColor(): string
+    {
+        return match ($this) {
+            self::Solicitada => 'warning',
+            self::Aceptada => 'info',
+            self::Completada => 'success',
+            self::Rechazada, self::Cancelada => 'gray',
+        };
+    }
 
     /** Estados en los que la cita ocupa la agenda de la profesional. */
     public function ocupaAgenda(): bool

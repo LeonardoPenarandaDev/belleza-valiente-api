@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\MetodoPago;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Reserva\CrearReservaRequest;
 use App\Http\Resources\ReservaResource;
@@ -12,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 
 class ReservaController extends Controller
 {
@@ -32,7 +34,7 @@ class ReservaController extends Controller
         };
 
         $reservas = $query
-            ->with(['servicio', 'zona', 'profesional.user', 'cliente'])
+            ->with(['servicio', 'zona', 'profesional.user', 'cliente', 'calificacion'])
             ->orderByDesc('fecha_hora')
             ->limit(self::LIMITE)
             ->get();
@@ -73,8 +75,43 @@ class ReservaController extends Controller
         return $this->respuesta($this->reservas->cancelar($reserva, $request->user(), $datos['motivo'] ?? null));
     }
 
+    public function completar(Request $request, Reserva $reserva): ReservaResource
+    {
+        $datos = $request->validate([
+            'metodo_pago' => ['required', Rule::enum(MetodoPago::class)],
+            'valor_pagado' => ['required', 'integer', 'min:1', 'max:10000000'],
+        ], [
+            'metodo_pago.*' => 'Elige cómo te pagaron.',
+            'valor_pagado.*' => 'Escribe el valor que te pagaron, en pesos y sin puntos.',
+        ]);
+
+        return $this->respuesta($this->reservas->completar(
+            $reserva,
+            $request->user(),
+            MetodoPago::from($datos['metodo_pago']),
+            (int) $datos['valor_pagado'],
+        ));
+    }
+
+    public function calificar(Request $request, Reserva $reserva): ReservaResource
+    {
+        $datos = $request->validate([
+            'estrellas' => ['required', 'integer', 'between:1,5'],
+            'comentario' => ['nullable', 'string', 'max:500'],
+        ], [
+            'estrellas.*' => 'Elige de 1 a 5 estrellas.',
+        ]);
+
+        return $this->respuesta($this->reservas->calificar(
+            $reserva,
+            $request->user(),
+            (int) $datos['estrellas'],
+            $datos['comentario'] ?? null,
+        ));
+    }
+
     private function respuesta(Reserva $reserva): ReservaResource
     {
-        return new ReservaResource($reserva->load(['servicio', 'zona', 'profesional.user', 'cliente']));
+        return new ReservaResource($reserva->load(['servicio', 'zona', 'profesional.user', 'cliente', 'calificacion']));
     }
 }

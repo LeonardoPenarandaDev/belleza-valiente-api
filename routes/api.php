@@ -37,6 +37,8 @@ Route::prefix('v1')->group(function () {
             Route::post('/aceptar', [ReservaController::class, 'aceptar']);
             Route::post('/rechazar', [ReservaController::class, 'rechazar']);
             Route::post('/cancelar', [ReservaController::class, 'cancelar']);
+            Route::post('/completar', [ReservaController::class, 'completar']);
+            Route::post('/calificar', [ReservaController::class, 'calificar']);
         });
     });
 });
