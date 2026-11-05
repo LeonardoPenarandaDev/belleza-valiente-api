@@ -37,7 +37,15 @@ class PerfilProfesionalResource extends JsonResource
             $this->mergeWhen($this->propio, fn () => [
                 'verificada' => $this->verificada,
                 'activa' => $this->activa,
+                // Exacta: solo la ve ella para poder corregirla.
+                'ubicacion' => $this->tieneUbicacion()
+                    ? ['latitud' => $this->latitud, 'longitud' => $this->longitud]
+                    : null,
             ]),
+            'ubicacion_aproximada' => $this->when(
+                ! $this->propio && $this->tieneUbicacion(),
+                fn () => ProfesionalResource::aproximada($this->resource),
+            ),
             'zonas' => ZonaResource::collection($this->zonas),
             'servicios' => $this->servicios->map(fn (Servicio $s) => [
                 'servicio_id' => $s->id,

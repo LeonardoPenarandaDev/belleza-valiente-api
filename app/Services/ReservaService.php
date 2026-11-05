@@ -22,14 +22,26 @@ use Illuminate\Support\Facades\DB;
  * | rechazar  | profesional | solicitada                             |
  * | cancelar  | clienta     | solicitada o aceptada                  |
  * | cancelar  | profesional | aceptada, con motivo obligatorio       |
+ * | en_camino | profesional | aceptada, desde unas horas antes (config belleza.en_camino_horas_antes) |
+ * | ubicacion | profesional | aceptada y en camino (no cambia el estado) |
  * | completar | profesional | aceptada, ya empezada, con método y valor de pago |
  * | calificar | clienta     | completada, una sola vez               |
+ *
+ * "En camino" no es un estado: la cita sigue aceptada y se marca `en_camino_at`.
+ * La ubicación de la profesional se borra al completar o cancelar.
  */
 class ReservaService
 {
     public const CANCELADA_POR_CLIENTE = 'cliente';
 
     public const CANCELADA_POR_PROFESIONAL = 'profesional';
+
+    /** Al cerrar la cita no se guarda dónde estuvo la profesional. */
+    private const SIN_UBICACION_PROFESIONAL = [
+        'profesional_latitud' => null,
+        'profesional_longitud' => null,
+        'profesional_ubicacion_at' => null,
+    ];
 
     /**
      * Crea la cita en estado solicitada. Precio y duración se copian del servidor;
@@ -48,6 +60,8 @@ class ReservaService
             'duracion_minutos' => $servicio->duracion_minutos,
             'precio' => $servicio->pivot->precio,
             'direccion' => $datos['direccion'],
+            'latitud' => $datos['latitud'] ?? null,
+            'longitud' => $datos['longitud'] ?? null,
             'notas' => $datos['notas'] ?? null,
         ]);
     }
@@ -117,6 +131,53 @@ class ReservaService
     }
 
     /**
+     * La profesional avisa que salió hacia la cita. Desde ahí la clienta ve
+     * su ubicación en el mapa. Si ya lo había avisado, no cambia nada.
+     */
+    public function enCamino(Reserva $reserva, User $user, ?float $latitud = null, ?float $longitud = null): Reserva
+    {
+        $this->exigirProfesional($reserva, $user);
+
+        return DB::transaction(function () use ($reserva, $latitud, $longitud) {
+            $reserva = Reserva::whereKey($reserva->id)->lockForUpdate()->firstOrFail();
+            $this->exigirEstado($reserva, [EstadoReserva::Aceptada], 'Solo puedes ir en camino a citas aceptadas.');
+
+            if ($reserva->en_camino_at === null) {
+                if (! $this->puedeIrEnCamino($reserva)) {
+                    $horas = config('belleza.en_camino_horas_antes');
+                    throw new ReservaException("Puedes avisar que vas en camino desde {$horas} horas antes de la cita y hasta la hora en que termina.");
+                }
+                $reserva->forceFill(['en_camino_at' => now()]);
+            }
+
+            if ($latitud !== null && $longitud !== null) {
+                $reserva->forceFill($this->datosUbicacion($latitud, $longitud));
+            }
+
+            $reserva->save();
+
+            return $reserva;
+        });
+    }
+
+    /** La profesional en camino envía su ubicación para que la clienta la vea. */
+    public function actualizarUbicacion(Reserva $reserva, User $user, float $latitud, float $longitud): Reserva
+    {
+        $this->exigirProfesional($reserva, $user);
+
+        $actualizadas = Reserva::whereKey($reserva->id)
+            ->where('estado', EstadoReserva::Aceptada)
+            ->whereNotNull('en_camino_at')
+            ->update($this->datosUbicacion($latitud, $longitud));
+
+        if ($actualizadas === 0) {
+            throw new ReservaException('Esta cita ya no está en camino.');
+        }
+
+        return $reserva->refresh();
+    }
+
+    /**
      * La profesional registra cómo le pagaron. La comisión la calcula el servidor
      * (config belleza.comision_porcentaje); en el MVP solo sirve para los reportes.
      */
@@ -138,6 +199,7 @@ class ReservaService
                 'metodo_pago' => $metodo,
                 'valor_pagado' => $valor,
                 'comision' => self::comision($valor),
+                ...self::SIN_UBICACION_PROFESIONAL,
             ])->save();
 
             return $reserva;
@@ -204,7 +266,11 @@ class ReservaService
         if ($user->esProfesional() && $user->profesional?->id === $reserva->profesional_id) {
             return match ($estado) {
                 EstadoReserva::Solicitada => $reserva->fecha_hora->isPast() ? ['rechazar'] : ['aceptar', 'rechazar'],
-                EstadoReserva::Aceptada => $reserva->fecha_hora->isPast() ? ['completar', 'cancelar'] : ['cancelar'],
+                EstadoReserva::Aceptada => array_values(array_filter([
+                    $reserva->en_camino_at === null && $this->puedeIrEnCamino($reserva) ? 'en_camino' : null,
+                    $reserva->fecha_hora->isPast() ? 'completar' : null,
+                    'cancelar',
+                ])),
                 default => [],
             };
         }
@@ -253,7 +319,25 @@ class ReservaService
             'cancelada_at' => now(),
             'cancelada_por' => $por,
             'motivo_rechazo' => $motivo,
+            ...self::SIN_UBICACION_PROFESIONAL,
         ];
+    }
+
+    /** @return array<string, mixed> */
+    private function datosUbicacion(float $latitud, float $longitud): array
+    {
+        return [
+            'profesional_latitud' => $latitud,
+            'profesional_longitud' => $longitud,
+            'profesional_ubicacion_at' => now(),
+        ];
+    }
+
+    /** Desde unas horas antes de la cita hasta la hora en que debía terminar. */
+    private function puedeIrEnCamino(Reserva $reserva): bool
+    {
+        return $reserva->fecha_hora->copy()->subHours(config('belleza.en_camino_horas_antes'))->isPast()
+            && $reserva->fechaHoraFin()->isFuture();
     }
 
     /** @param list<EstadoReserva> $permitidos */

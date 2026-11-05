@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Profesional;
 
+use App\Http\Requests\ReglasUbicacion;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -16,6 +17,8 @@ class ActualizarPerfilRequest extends FormRequest
         return [
             'bio' => ['sometimes', 'nullable', 'string', 'max:1000'],
             'anios_experiencia' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:60'],
+            // Ubicación base para la búsqueda por cercanía; null la borra.
+            ...ReglasUbicacion::reglas('sometimes'),
             'zonas' => ['sometimes', 'array', 'min:1'],
             'zonas.*' => ['integer', 'distinct', Rule::exists('zonas', 'id')->where('activa', true)],
             'servicios' => ['sometimes', 'array', 'min:1'],
@@ -24,6 +27,11 @@ class ActualizarPerfilRequest extends FormRequest
             'servicios.*.precio' => ['required', 'integer', 'min:1000', 'max:5000000'],
             'servicios.*.activo' => ['sometimes', 'boolean'],
         ];
+    }
+
+    public function messages(): array
+    {
+        return ReglasUbicacion::MENSAJES;
     }
 
     public function attributes(): array

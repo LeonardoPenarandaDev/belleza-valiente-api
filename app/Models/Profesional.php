@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 // 'verificada', 'activa' y los campos de calificación no son asignables en masa:
 // los cambia solo el administrador o el sistema.
-#[Fillable(['user_id', 'bio', 'anios_experiencia'])]
+#[Fillable(['user_id', 'bio', 'anios_experiencia', 'latitud', 'longitud'])]
 class Profesional extends Model
 {
     protected $table = 'profesionales';
@@ -23,6 +23,8 @@ class Profesional extends Model
             'verificada' => 'boolean',
             'activa' => 'boolean',
             'calificacion_promedio' => 'decimal:2',
+            'latitud' => 'float',
+            'longitud' => 'float',
         ];
     }
 
@@ -71,6 +73,11 @@ class Profesional extends Model
         $query->where('verificada', true)
             ->where('activa', true)
             ->whereHas('user', fn (Builder $q) => $q->whereNull('eliminada_at'));
+    }
+
+    public function tieneUbicacion(): bool
+    {
+        return $this->latitud !== null && $this->longitud !== null;
     }
 
     /** Recalcula el promedio a partir de las calificaciones guardadas. */

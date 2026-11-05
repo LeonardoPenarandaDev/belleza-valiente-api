@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Enums\MetodoPago;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\ReglasUbicacion;
 use App\Http\Requests\Reserva\CrearReservaRequest;
 use App\Http\Resources\ReservaResource;
 use App\Models\Reserva;
@@ -73,6 +74,32 @@ class ReservaController extends Controller
         $datos = $request->validate(['motivo' => ['nullable', 'string', 'max:255']]);
 
         return $this->respuesta($this->reservas->cancelar($reserva, $request->user(), $datos['motivo'] ?? null));
+    }
+
+    /** La profesional avisa que va en camino; puede enviar de una vez su ubicación. */
+    public function enCamino(Request $request, Reserva $reserva): ReservaResource
+    {
+        $datos = $request->validate(ReglasUbicacion::reglas(), ReglasUbicacion::MENSAJES);
+
+        return $this->respuesta($this->reservas->enCamino(
+            $reserva,
+            $request->user(),
+            isset($datos['latitud']) ? (float) $datos['latitud'] : null,
+            isset($datos['longitud']) ? (float) $datos['longitud'] : null,
+        ));
+    }
+
+    /** La profesional en camino envía su ubicación (la app lo hace cada pocos segundos). */
+    public function ubicacion(Request $request, Reserva $reserva): ReservaResource
+    {
+        $datos = $request->validate(ReglasUbicacion::reglas('required'), ReglasUbicacion::MENSAJES);
+
+        return $this->respuesta($this->reservas->actualizarUbicacion(
+            $reserva,
+            $request->user(),
+            (float) $datos['latitud'],
+            (float) $datos['longitud'],
+        ));
     }
 
     public function completar(Request $request, Reserva $reserva): ReservaResource

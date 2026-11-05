@@ -13,7 +13,9 @@ use Illuminate\Http\Resources\Json\JsonResource;
  *
  * Privacidad (Ley 1581): la profesional ve el teléfono y la dirección de la
  * clienta solo desde que acepta la cita, y la clienta ve el teléfono de la
- * profesional solo con la cita aceptada o completada.
+ * profesional solo con la cita aceptada o completada. El punto del mapa se
+ * trata igual que la dirección. La ubicación de la profesional (`seguimiento`)
+ * solo existe mientras la cita está aceptada y ella va en camino.
  *
  * @mixin Reserva
  */
@@ -34,6 +36,19 @@ class ReservaResource extends JsonResource
             'duracion_minutos' => $this->duracion_minutos,
             'precio' => $this->precio,
             'direccion' => $this->when($esClienta || $contactoVisible, $this->direccion),
+            'ubicacion' => $this->when(
+                ($esClienta || $contactoVisible) && $this->latitud !== null,
+                fn () => ['latitud' => $this->latitud, 'longitud' => $this->longitud],
+            ),
+            'seguimiento' => $this->when(
+                $this->estado === EstadoReserva::Aceptada && $this->en_camino_at !== null,
+                fn () => [
+                    'en_camino_at' => $this->en_camino_at->toIso8601String(),
+                    'latitud' => $this->profesional_latitud,
+                    'longitud' => $this->profesional_longitud,
+                    'actualizada_at' => $this->profesional_ubicacion_at?->toIso8601String(),
+                ],
+            ),
             'notas' => $this->notas,
             'motivo' => $this->motivo_rechazo,
             'cancelada_por' => $this->cancelada_por,

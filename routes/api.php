@@ -37,6 +37,9 @@ Route::prefix('v1')->group(function () {
             Route::post('/aceptar', [ReservaController::class, 'aceptar']);
             Route::post('/rechazar', [ReservaController::class, 'rechazar']);
             Route::post('/cancelar', [ReservaController::class, 'cancelar']);
+            Route::post('/en-camino', [ReservaController::class, 'enCamino']);
+            // La app la envía cada pocos segundos mientras la profesional va en camino.
+            Route::post('/ubicacion', [ReservaController::class, 'ubicacion'])->middleware('throttle:60,1');
             Route::post('/completar', [ReservaController::class, 'completar']);
             Route::post('/calificar', [ReservaController::class, 'calificar']);
         });

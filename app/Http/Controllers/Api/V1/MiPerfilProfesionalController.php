@@ -32,7 +32,7 @@ class MiPerfilProfesionalController extends Controller
         $datos = $request->validated();
 
         DB::transaction(function () use ($profesional, $datos) {
-            $profesional->fill(array_intersect_key($datos, array_flip(['bio', 'anios_experiencia'])))->save();
+            $profesional->fill(array_intersect_key($datos, array_flip(['bio', 'anios_experiencia', 'latitud', 'longitud'])))->save();
 
             if (array_key_exists('zonas', $datos)) {
                 $profesional->zonas()->sync($datos['zonas']);

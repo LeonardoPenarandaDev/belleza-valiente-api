@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Reserva;
 
+use App\Http\Requests\ReglasUbicacion;
 use App\Models\Profesional;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
@@ -31,6 +32,8 @@ class CrearReservaRequest extends FormRequest
                 'before:'.now()->addDays(self::DIAS_MAXIMOS)->toIso8601String(),
             ],
             'direccion' => ['required', 'string', 'max:255'],
+            // Punto que marca en el mapa. Opcional para no romper versiones viejas de la app.
+            ...ReglasUbicacion::reglas(),
             'notas' => ['nullable', 'string', 'max:500'],
         ];
     }
@@ -40,6 +43,7 @@ class CrearReservaRequest extends FormRequest
         return [
             'fecha_hora.after' => 'Elige una fecha y hora que no hayan pasado.',
             'fecha_hora.before' => 'Puedes pedir citas con máximo '.self::DIAS_MAXIMOS.' días de anticipación.',
+            ...ReglasUbicacion::MENSAJES,
         ];
     }
 

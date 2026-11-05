@@ -24,6 +24,13 @@ class ReservaInfolist
                         TextEntry::make('profesional.user.name')->label('Profesional'),
                         TextEntry::make('zona.nombre')->label('Zona'),
                         TextEntry::make('direccion')->label('Dirección'),
+                        TextEntry::make('latitud')
+                            ->label('Punto en el mapa')
+                            ->formatStateUsing(fn ($state, $record) => "{$record->latitud}, {$record->longitud}")
+                            ->url(fn ($record) => $record->latitud === null ? null
+                                : "https://www.openstreetmap.org/?mlat={$record->latitud}&mlon={$record->longitud}#map=17/{$record->latitud}/{$record->longitud}")
+                            ->openUrlInNewTab()
+                            ->placeholder('—'),
                         TextEntry::make('notas')->label('Notas')->placeholder('—')->columnSpanFull(),
                         TextEntry::make('motivo_rechazo')->label('Motivo')->placeholder('—'),
                         TextEntry::make('cancelada_por')
