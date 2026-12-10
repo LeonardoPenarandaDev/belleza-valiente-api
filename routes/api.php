@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CatalogoController;
 use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\MiPerfilProfesionalController;
+use App\Http\Controllers\Api\V1\PedidoController;
 use App\Http\Controllers\Api\V1\ProfesionalController;
 use App\Http\Controllers\Api\V1\ReservaController;
 use Illuminate\Support\Facades\Route;
@@ -42,6 +43,17 @@ Route::prefix('v1')->group(function () {
             Route::post('/ubicacion', [ReservaController::class, 'ubicacion'])->middleware('throttle:60,1');
             Route::post('/completar', [ReservaController::class, 'completar']);
             Route::post('/calificar', [ReservaController::class, 'calificar']);
+        });
+
+        // Pedidos abiertos con tarifa propuesta (plan, sección 5).
+        Route::get('/pedidos', [PedidoController::class, 'index']);
+        Route::post('/pedidos', [PedidoController::class, 'store'])->middleware('throttle:10,1');
+        Route::prefix('/pedidos/{pedido}')->whereNumber('pedido')->group(function () {
+            Route::get('/', [PedidoController::class, 'show']);
+            Route::post('/precio', [PedidoController::class, 'subirPrecio']);
+            Route::post('/cancelar', [PedidoController::class, 'cancelar']);
+            Route::post('/ofertas', [PedidoController::class, 'ofertar'])->middleware('throttle:30,1');
+            Route::post('/ofertas/{oferta}/elegir', [PedidoController::class, 'elegir'])->whereNumber('oferta');
         });
     });
 });

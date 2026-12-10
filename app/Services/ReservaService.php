@@ -278,6 +278,17 @@ class ReservaService
         return [];
     }
 
+    /** ¿La profesional ya tiene una cita aceptada que se solape con ese horario? */
+    public function profesionalOcupada(int $profesionalId, CarbonInterface $inicio, int $duracionMinutos): bool
+    {
+        return $this->citasQueSeCruzan(
+            $profesionalId,
+            $inicio,
+            $inicio->copy()->addMinutes($duracionMinutos),
+            null,
+        )->exists();
+    }
+
     /** ¿Hay otra cita aceptada de la profesional cuyo horario se solape con este? */
     public function seCruza(Reserva $reserva): bool
     {
