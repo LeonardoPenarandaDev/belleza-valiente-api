@@ -27,16 +27,20 @@ use Illuminate\Support\Facades\DB;
  * | publicar     | clienta     | precio >= precio base; máximo N pedidos vigentes       |
  * | subir precio | clienta     | vigente; solo hacia arriba                             |
  * | cancelar     | clienta     | vigente                                                |
- * | ofertar      | profesional | vigente; lo puede tomar; precio >= ofrecido; sin cruce |
- * | elegir       | clienta     | vigente; oferta pendiente; la profesional sigue libre  |
+ * | ofertar      | profesional | vigente; lo puede tomar; precio >= ofrecido; sin cruce; saldo |
+ * | elegir       | clienta     | vigente; oferta pendiente; la profesional sigue libre y con saldo |
  *
- * Elegir crea una reserva ya aceptada y descarta las demás ofertas.
+ * Elegir crea una reserva ya aceptada, le separa la comisión a la profesional
+ * (plan, sección 6) y descarta las demás ofertas.
  */
 class PedidoService
 {
     public const PRECIO_MAXIMO = 10_000_000;
 
-    public function __construct(private ReservaService $reservas) {}
+    public function __construct(
+        private ReservaService $reservas,
+        private BilleteraService $billetera,
+    ) {}
 
     /** Los datos ya vienen validados (CrearPedidoRequest). */
     public function publicar(User $clienta, array $datos): Pedido
@@ -119,6 +123,9 @@ class PedidoService
                 throw new ReservaException('Ya tienes una cita aceptada a esa hora.');
             }
 
+            // Ofertar no gasta saldo, pero sin saldo no podría tomar la cita si la eligen.
+            $this->billetera->exigirSaldoPara($profesional->refresh(), $precio);
+
             return Oferta::create([
                 'pedido_id' => $pedido->id,
                 'profesional_id' => $profesional->id,
@@ -149,7 +156,8 @@ class PedidoService
             }
 
             if ($profesional === null
-                || $this->reservas->profesionalOcupada($profesional->id, $pedido->fecha_hora, $pedido->duracion_minutos)) {
+                || $this->reservas->profesionalOcupada($profesional->id, $pedido->fecha_hora, $pedido->duracion_minutos)
+                || ! $this->billetera->alcanzaPara($profesional, $oferta->precio)) {
                 throw new ReservaException('Esta profesional ya no está disponible a esa hora. Elige otra oferta.');
             }
 
@@ -169,6 +177,7 @@ class PedidoService
             $reserva->forceFill([
                 'estado' => EstadoReserva::Aceptada,
                 'aceptada_at' => now(),
+                'comision_separada' => ReservaService::comision($oferta->precio),
             ])->save();
 
             $pedido->forceFill([

@@ -45,7 +45,8 @@ class ReservasTest extends TestCase
     {
         $user = User::factory()->profesional()->create(['telefono' => '573009998877']);
         $profesional = Profesional::create(['user_id' => $user->id]);
-        $profesional->forceFill(['verificada' => true])->save();
+        // Con saldo de sobra: las pruebas del saldo están en BilleteraTest.
+        $profesional->forceFill(['verificada' => true, 'saldo' => 100000])->save();
         $profesional->zonas()->attach($this->centro);
         $profesional->servicios()->attach($this->manicura, ['precio' => 30000]);
 

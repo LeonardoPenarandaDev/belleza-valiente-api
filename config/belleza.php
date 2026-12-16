@@ -4,8 +4,8 @@ return [
 
     /*
     | Porcentaje de comisión de la plataforma sobre el valor pagado.
-    | En el MVP solo se registra para reportes (el pago se hace por fuera de la app).
-    | Valor por confirmar con el modelo financiero.
+    | Se separa del saldo de la profesional al aceptar la cita (sobre el precio
+    | acordado) y se cobra al completarla (plan, sección 6).
     */
     'comision_porcentaje' => (float) env('BELLEZA_COMISION_PORCENTAJE', 15),
 
@@ -30,5 +30,12 @@ return [
 
     /* Pedidos abiertos a la vez por clienta. */
     'pedidos_abiertos_maximos' => (int) env('BELLEZA_PEDIDOS_ABIERTOS_MAXIMOS', 2),
+
+    /*
+    | Recargas de saldo de las profesionales (plan, sección 6), en pesos.
+    */
+    'recarga_minima' => (int) env('BELLEZA_RECARGA_MINIMA', 10000),
+    'recarga_maxima' => (int) env('BELLEZA_RECARGA_MAXIMA', 1000000),
+    'montos_recarga' => [20000, 50000, 100000],
 
 ];

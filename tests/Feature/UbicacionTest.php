@@ -44,7 +44,8 @@ class UbicacionTest extends TestCase
     {
         $user = User::factory()->profesional()->create(['name' => $nombre]);
         $profesional = Profesional::create(['user_id' => $user->id, ...($ubicacion ?? [])]);
-        $profesional->forceFill(['verificada' => true])->save();
+        // Con saldo de sobra: las pruebas del saldo están en BilleteraTest.
+        $profesional->forceFill(['verificada' => true, 'saldo' => 100000])->save();
         $profesional->zonas()->attach($this->centro);
         $profesional->servicios()->attach($this->manicura, ['precio' => 30000]);
 

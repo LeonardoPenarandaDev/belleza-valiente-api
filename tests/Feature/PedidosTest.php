@@ -51,7 +51,8 @@ class PedidosTest extends TestCase
     {
         $user = User::factory()->profesional()->create();
         $profesional = Profesional::create(['user_id' => $user->id, 'latitud' => $latitud, 'longitud' => $longitud]);
-        $profesional->forceFill(['verificada' => true])->save();
+        // Con saldo de sobra: las pruebas del saldo están en BilleteraTest.
+        $profesional->forceFill(['verificada' => true, 'saldo' => 100000])->save();
         $profesional->zonas()->attach($zona ?? $this->centro);
         $profesional->servicios()->attach($servicio ?? $this->manicura, ['precio' => 30000]);
 
@@ -91,6 +92,8 @@ class PedidosTest extends TestCase
 
     public function test_la_clienta_publica_un_pedido_con_precio_y_vencimiento_del_servidor(): void
     {
+        // Sin microsegundos: la base de datos guarda la hora al segundo.
+        $this->freezeSecond();
         $respuesta = $this->actingAs($this->clienta)->postJson('/api/v1/pedidos', $this->datos());
 
         $respuesta->assertCreated()

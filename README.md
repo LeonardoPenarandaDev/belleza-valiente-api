@@ -62,7 +62,10 @@ Usan la base MySQL `belleza_valiente_test`.
 
 | Variable | Uso | Por defecto |
 |---|---|---|
-| `BELLEZA_COMISION_PORCENTAJE` | Comisión de la plataforma (solo para reportes en el MVP) | 15 |
+| `BELLEZA_COMISION_PORCENTAJE` | Comisión de la plataforma: se separa del saldo de la profesional al aceptar y se cobra al completar | 15 |
+| `BELLEZA_RECARGA_MINIMA` / `BELLEZA_RECARGA_MAXIMA` | Límites de cada recarga de saldo | 10000 / 1000000 |
+| `WOMPI_PUBLIC_KEY`, `WOMPI_INTEGRITY_SECRET`, `WOMPI_EVENTS_SECRET` | Llaves de Wompi para las recargas. Sin ellas, solo el admin recarga desde el panel. URL de eventos: `/api/v1/webhooks/wompi` | — |
+| `WOMPI_REDIRECT_URL` | Página a la que vuelve la profesional después de pagar | `${APP_URL}/recarga-lista` |
 
 ## Pendiente de confirmar
 

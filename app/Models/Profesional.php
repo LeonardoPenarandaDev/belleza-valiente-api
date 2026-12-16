@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-// 'verificada', 'activa' y los campos de calificación no son asignables en masa:
+// 'verificada', 'activa', 'saldo' y los campos de calificación no son asignables en masa:
 // los cambia solo el administrador o el sistema.
 #[Fillable(['user_id', 'bio', 'anios_experiencia', 'latitud', 'longitud'])]
 class Profesional extends Model
@@ -22,6 +22,7 @@ class Profesional extends Model
         return [
             'verificada' => 'boolean',
             'activa' => 'boolean',
+            'saldo' => 'integer',
             'calificacion_promedio' => 'decimal:2',
             'latitud' => 'float',
             'longitud' => 'float',
@@ -53,6 +54,16 @@ class Profesional extends Model
     public function reservas(): HasMany
     {
         return $this->hasMany(Reserva::class);
+    }
+
+    public function movimientos(): HasMany
+    {
+        return $this->hasMany(Movimiento::class)->latest('id');
+    }
+
+    public function recargas(): HasMany
+    {
+        return $this->hasMany(Recarga::class);
     }
 
     public function calificaciones(): HasMany

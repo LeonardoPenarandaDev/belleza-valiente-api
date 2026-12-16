@@ -7,6 +7,7 @@ use App\Models\Profesional;
 use App\Models\Servicio;
 use App\Models\User;
 use App\Models\Zona;
+use App\Services\BilleteraService;
 use Illuminate\Database\Seeder;
 
 class DemoSeeder extends Seeder
@@ -68,6 +69,11 @@ class DemoSeeder extends Seeder
             ['bio' => $bio, 'anios_experiencia' => $anios],
         );
         $profesional->forceFill(['verificada' => true])->save();
+
+        // Saldo para poder aceptar citas y ofertar en pruebas (plan, sección 6).
+        if ($profesional->movimientos()->doesntExist()) {
+            app(BilleteraService::class)->ajustar($profesional, 50000, 'Saldo de prueba');
+        }
 
         $profesional->zonas()->sync(Zona::whereIn('nombre', $zonas)->pluck('id'));
 

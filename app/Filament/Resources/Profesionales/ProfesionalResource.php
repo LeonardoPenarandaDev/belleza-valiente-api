@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Profesionales;
 use App\Filament\Resources\Profesionales\Pages\CreateProfesional;
 use App\Filament\Resources\Profesionales\Pages\EditProfesional;
 use App\Filament\Resources\Profesionales\Pages\ListProfesionales;
+use App\Filament\Resources\Profesionales\RelationManagers\MovimientosRelationManager;
 use App\Filament\Resources\Profesionales\RelationManagers\ServiciosRelationManager;
 use App\Filament\Resources\Profesionales\Schemas\ProfesionalForm;
 use App\Filament\Resources\Profesionales\Tables\ProfesionalesTable;
@@ -47,6 +48,7 @@ class ProfesionalResource extends Resource
     {
         return [
             ServiciosRelationManager::class,
+            MovimientosRelationManager::class,
         ];
     }
 

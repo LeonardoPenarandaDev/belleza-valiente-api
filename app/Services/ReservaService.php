@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
  *
  * | Acción    | Quién       | Desde                                  |
  * |-----------|-------------|----------------------------------------|
- * | aceptar   | profesional | solicitada, con fecha futura y sin cruce |
+ * | aceptar   | profesional | solicitada, con fecha futura, sin cruce y con saldo para la comisión |
  * | rechazar  | profesional | solicitada                             |
  * | cancelar  | clienta     | solicitada o aceptada                  |
  * | cancelar  | profesional | aceptada, con motivo obligatorio       |
@@ -29,6 +29,9 @@ use Illuminate\Support\Facades\DB;
  *
  * "En camino" no es un estado: la cita sigue aceptada y se marca `en_camino_at`.
  * La ubicación de la profesional se borra al completar o cancelar.
+ *
+ * Al aceptar se separa la comisión del saldo de la profesional (comision_separada)
+ * y al completar se cobra; si la cita se cancela, lo separado deja de contar solo.
  */
 class ReservaService
 {
@@ -42,6 +45,8 @@ class ReservaService
         'profesional_longitud' => null,
         'profesional_ubicacion_at' => null,
     ];
+
+    public function __construct(private BilleteraService $billetera) {}
 
     /**
      * Crea la cita en estado solicitada. Precio y duración se copian del servidor;
@@ -73,7 +78,8 @@ class ReservaService
         return DB::transaction(function () use ($reserva) {
             // Bloquear a la profesional serializa las aceptaciones de sus citas:
             // dos aceptaciones simultáneas no pueden saltarse el control de cruces.
-            Profesional::whereKey($reserva->profesional_id)->lockForUpdate()->first();
+            // También evita que dos aceptaciones gasten el mismo saldo.
+            $profesional = Profesional::whereKey($reserva->profesional_id)->lockForUpdate()->firstOrFail();
             $reserva = Reserva::whereKey($reserva->id)->lockForUpdate()->firstOrFail();
 
             $this->exigirEstado($reserva, [EstadoReserva::Solicitada], 'Solo se pueden aceptar citas solicitadas.');
@@ -86,9 +92,12 @@ class ReservaService
                 throw new ReservaException('Esta cita se cruza con otra que ya aceptaste.');
             }
 
+            $this->billetera->exigirSaldoPara($profesional, $reserva->precio);
+
             $reserva->forceFill([
                 'estado' => EstadoReserva::Aceptada,
                 'aceptada_at' => now(),
+                'comision_separada' => self::comision($reserva->precio),
             ])->save();
 
             return $reserva;
@@ -178,14 +187,18 @@ class ReservaService
     }
 
     /**
-     * La profesional registra cómo le pagaron. La comisión la calcula el servidor
-     * (config belleza.comision_porcentaje); en el MVP solo sirve para los reportes.
+     * La profesional registra cómo le pagaron y se cobra la comisión que se separó
+     * al aceptar (sobre el precio acordado, no sobre lo que ella reporte). Las citas
+     * aceptadas antes de existir el saldo no tienen nada separado: su comisión se
+     * calcula sobre el valor pagado y solo queda para los reportes.
      */
     public function completar(Reserva $reserva, User $user, MetodoPago $metodo, int $valor): Reserva
     {
         $this->exigirProfesional($reserva, $user);
 
         return DB::transaction(function () use ($reserva, $metodo, $valor) {
+            // Mismo orden de bloqueo que al aceptar (profesional y luego cita) para no cruzarse.
+            Profesional::whereKey($reserva->profesional_id)->lockForUpdate()->first();
             $reserva = Reserva::whereKey($reserva->id)->lockForUpdate()->firstOrFail();
             $this->exigirEstado($reserva, [EstadoReserva::Aceptada], 'Solo se pueden completar citas aceptadas.');
 
@@ -193,12 +206,17 @@ class ReservaService
                 throw new ReservaException('Esta cita aún no ha empezado. Márcala como completada después de prestar el servicio.');
             }
 
+            $separada = $reserva->comision_separada;
+            if ($separada !== null) {
+                $this->billetera->cobrarComision($reserva, $separada);
+            }
+
             $reserva->forceFill([
                 'estado' => EstadoReserva::Completada,
                 'completada_at' => now(),
                 'metodo_pago' => $metodo,
                 'valor_pagado' => $valor,
-                'comision' => self::comision($valor),
+                'comision' => $separada ?? self::comision($valor),
                 ...self::SIN_UBICACION_PROFESIONAL,
             ])->save();
 

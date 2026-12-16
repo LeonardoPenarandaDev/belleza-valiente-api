@@ -1,17 +1,22 @@
 <?php
 
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\BilleteraController;
 use App\Http\Controllers\Api\V1\CatalogoController;
 use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\MiPerfilProfesionalController;
 use App\Http\Controllers\Api\V1\PedidoController;
 use App\Http\Controllers\Api\V1\ProfesionalController;
 use App\Http\Controllers\Api\V1\ReservaController;
+use App\Http\Controllers\Api\V1\WompiWebhookController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
     Route::post('/auth/register', [AuthController::class, 'register'])->middleware('throttle:registro');
     Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
+
+    // Eventos de la pasarela de pagos: sin sesión, autenticados por la firma de Wompi.
+    Route::post('/webhooks/wompi', WompiWebhookController::class)->middleware('throttle:120,1');
 
     Route::middleware('auth:sanctum')->group(function () {
         Route::post('/auth/logout', [AuthController::class, 'logout']);
@@ -55,5 +60,10 @@ Route::prefix('v1')->group(function () {
             Route::post('/ofertas', [PedidoController::class, 'ofertar'])->middleware('throttle:30,1');
             Route::post('/ofertas/{oferta}/elegir', [PedidoController::class, 'elegir'])->whereNumber('oferta');
         });
+
+        // Saldo prepagado de la profesional (plan, sección 6).
+        Route::get('/billetera', [BilleteraController::class, 'show']);
+        Route::post('/billetera/recargas', [BilleteraController::class, 'recargar'])->middleware('throttle:10,1');
+        Route::get('/billetera/recargas/{recarga}', [BilleteraController::class, 'recarga'])->whereNumber('recarga');
     });
 });

@@ -35,4 +35,17 @@ return [
         ],
     ],
 
+    /*
+    | Pasarela de pagos para las recargas de saldo. Las llaves de prueba
+    | (pub_test_..., test_integrity_..., test_events_...) usan el sandbox de Wompi.
+    */
+    'wompi' => [
+        'public_key' => env('WOMPI_PUBLIC_KEY'),
+        'integrity_secret' => env('WOMPI_INTEGRITY_SECRET'),
+        'events_secret' => env('WOMPI_EVENTS_SECRET'),
+        'checkout_url' => env('WOMPI_CHECKOUT_URL', 'https://checkout.wompi.co/p/'),
+        // A dónde vuelve la profesional después de pagar (página que le dice que regrese a la app).
+        'redirect_url' => env('WOMPI_REDIRECT_URL'),
+    ],
+
 ];

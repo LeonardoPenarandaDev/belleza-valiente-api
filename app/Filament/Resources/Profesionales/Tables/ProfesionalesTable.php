@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Profesionales\Tables;
 
+use App\Filament\Resources\Profesionales\Actions\AccionesSaldo;
 use Filament\Actions\EditAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ToggleColumn;
@@ -36,6 +37,11 @@ class ProfesionalesTable
                     ->label('Calificación')
                     ->formatStateUsing(fn ($state, $record) => $record->total_calificaciones ? "{$state} ({$record->total_calificaciones})" : '—')
                     ->sortable(),
+                TextColumn::make('saldo')
+                    ->label('Saldo')
+                    ->money('COP', decimalPlaces: 0)
+                    ->color(fn (int $state) => $state > 0 ? null : 'danger')
+                    ->sortable(),
                 ToggleColumn::make('verificada')
                     ->label('Verificada'),
                 ToggleColumn::make('activa')
@@ -52,6 +58,7 @@ class ProfesionalesTable
                 TernaryFilter::make('activa')->label('Activa'),
             ])
             ->recordActions([
+                AccionesSaldo::recargar(),
                 EditAction::make(),
             ]);
     }

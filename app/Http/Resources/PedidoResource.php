@@ -5,6 +5,7 @@ namespace App\Http\Resources;
 use App\Models\Oferta;
 use App\Models\Pedido;
 use App\Models\Profesional;
+use App\Services\ReservaService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -62,6 +63,8 @@ class PedidoResource extends JsonResource
                 ! $esClienta && $profesional !== null,
                 fn () => self::distanciaKm($this->resource, $profesional),
             ),
+            // Lo que se le separaría del saldo si la eligen al precio ofrecido (plan, sección 6).
+            'comision' => $this->when(! $esClienta, fn () => ReservaService::comision($this->precio_ofrecido)),
             'mi_oferta' => $this->when(! $esClienta && $profesional !== null, function () use ($profesional) {
                 $oferta = $this->ofertas->firstWhere('profesional_id', $profesional->id);
 
